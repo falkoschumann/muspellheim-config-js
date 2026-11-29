@@ -42,7 +42,7 @@
     "@muspellheim/eslint-config": "*",
     "@muspellheim/typescript-config": "*",
     "@sheriff-arch/sheriff-core": "0.21.1",
-    "@types/node": "26.6.6",
+    "@types/node": "26.6.11",
     "eslint": "10.15.0",
     "typescript": "6.0.3"
   }
