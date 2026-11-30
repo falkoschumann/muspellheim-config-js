@@ -21,13 +21,13 @@ export const base = ({
 } = {}) =>
   defineConfig([
     globalIgnores([
-      "build/**",
-      "coverage/**",
-      "dist/**",
-      "coverage-e2e/**",
-      "playwright-report/**",
-      "test-results/**",
-      "types/**",
+      "**/build/**",
+      "**/coverage/**",
+      "**/dist/**",
+      "**/coverage-e2e/**",
+      "**/playwright-report/**",
+      "**/test-results/**",
+      "**/types/**",
     ]),
     {
       extends: [js.configs.recommended, ts.configs.recommended, prettierConfig],
