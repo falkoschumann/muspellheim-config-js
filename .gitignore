@@ -24,7 +24,9 @@ out/
 
 # Eclipse
 .settings/
-bin/
+# Node packages uses bin/ for executables, and we do not compile Java code, so
+# we can ignore bin/ for Eclipse.
+#bin/
 .project
 .classpath
 *.launch
