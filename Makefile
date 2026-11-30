@@ -33,7 +33,7 @@ bump:
 
 publish: all
 ifdef CI
-	npm publish --workspaces --access public
+	$(JS) tools/publish.js
 else
 	npm pack --workspaces
 endif
