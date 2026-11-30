@@ -2,11 +2,25 @@
 
 import { fileURLToPath } from "node:url";
 
-/** @type {import("stylelint").Config} */
+/**
+ * Lints CSS and SCSS files.
+ *
+ * The shared configurations are resolved from this package with absolute
+ * paths. Otherwise Stylelint resolves them from the project, which must then
+ * depend on them.
+ *
+ * @type {import("stylelint").Config}
+ */
 export const base = {
-  // TODO Can this be simplified?
-  //extends: ["stylelint-config-standard"],
   extends: [fileURLToPath(import.meta.resolve("stylelint-config-standard"))],
+  overrides: [
+    {
+      files: ["**/*.scss"],
+      extends: [
+        fileURLToPath(import.meta.resolve("stylelint-config-standard-scss")),
+      ],
+    },
+  ],
   ignoreFiles: [
     "**/build/**",
     "**/coverage/**",

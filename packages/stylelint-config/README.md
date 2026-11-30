@@ -11,15 +11,14 @@ Some shared Stylelint configurations from my projects.
 npm install --save-dev @muspellheim/stylelint-config
 
 # add peer dependencies
-npm install --save-dev stylelint@17
+npm install --save-dev stylelint@18
 ```
 
 ## Usage
 
 Provided configurations:
 
-- `base`
-- `scss`
+- `base` lints CSS and SCSS files, each with its own syntax and rules
 
 Create `stylelint.config.js`:
 
@@ -29,10 +28,8 @@ import { base } from "@muspellheim/stylelint-config";
 export default base;
 ```
 
-or for SCSS:
+Lint CSS and SCSS files:
 
-```javascript
-import { scss } from "@muspellheim/stylelint-config";
-
-export default scss;
+```bash
+stylelint "**/*.{css,scss}"
 ```
