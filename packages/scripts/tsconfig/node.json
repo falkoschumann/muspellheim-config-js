@@ -1,0 +1,11 @@
+{
+  "$schema": "https://json.schemastore.org/tsconfig",
+  "display": "Node",
+  "extends": "@muspellheim/typescript-config/tsconfig.node.json",
+  "compilerOptions": {
+    "types": [
+      "@muspellheim/scripts/globals/node",
+      "@muspellheim/scripts/globals/vitest"
+    ]
+  }
+}

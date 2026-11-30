@@ -1,0 +1,9 @@
+{
+  "extends": "@muspellheim/typescript-config/tsconfig.node.json",
+  "compilerOptions": {
+    "composite": true,
+    "tsBuildInfoFile": "./node_modules/.cache/tsconfig.tsbuildinfo",
+    "types": ["node", "vitest/globals"]
+  },
+  "exclude": ["coverage", "test/fixtures", "types"]
+}

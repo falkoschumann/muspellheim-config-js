@@ -1,0 +1,10 @@
+// Theme with SCSS syntax.
+$primary: #00f;
+
+@mixin highlight {
+  color: $primary;
+}
+
+.theme {
+  @include highlight;
+}

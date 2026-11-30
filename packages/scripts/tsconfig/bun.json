@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json.schemastore.org/tsconfig",
+  "display": "Bun",
+  "extends": "@muspellheim/typescript-config/tsconfig.bun.json",
+  "compilerOptions": {
+    "types": [
+      "@muspellheim/scripts/globals/node",
+      "@muspellheim/scripts/globals/bun",
+      "@muspellheim/scripts/globals/vitest"
+    ]
+  }
+}

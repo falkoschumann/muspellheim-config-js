@@ -28,6 +28,8 @@ bump:
 	for dir in packages/*/; do \
 		(cd "$$dir" && bun pm version $(LEVEL) --no-git-tag-version) \
 	done
+	$(JS) tools/sync-versions.js
+	$(PM) install
 
 publish: all
 ifdef CI
@@ -39,19 +41,22 @@ endif
 check: coverage
 	$(PM) run --workspaces --if-present lint
 	$(PM) run --workspaces --if-present check-types
+	$(PM) run lint
+	$(PM) run check-types
 	$(PM) run format
 
 fix:
 	$(PM) run --workspaces --if-present lint:fix
+	$(PM) run lint:fix
 	$(PM) run format:fix
 
-test: prepare
+test: build
 	$(PM) run --workspaces --if-present test
 
-coverage: prepare
+coverage: build
 	$(PM) run --workspaces --if-present test:coverage
 
-watch: prepare
+watch: build
 	$(PM) run --parallel --workspaces --if-present test:watch
 
 build: prepare

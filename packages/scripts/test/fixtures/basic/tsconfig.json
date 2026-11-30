@@ -1,0 +1,8 @@
+{
+  "extends": "@muspellheim/scripts/tsconfig/node.json",
+  "compilerOptions": {
+    "composite": true,
+    "tsBuildInfoFile": "./node_modules/.cache/tsconfig.tsbuildinfo"
+  },
+  "include": ["src"]
+}

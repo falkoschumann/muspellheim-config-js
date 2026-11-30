@@ -1,0 +1,81 @@
+{
+  "name": "@muspellheim/scripts",
+  "version": "0.4.0",
+  "author": "Falko Schumann",
+  "license": "MIT",
+  "homepage": "https://github.com/falkoschumann/muspellheim-config-js",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/falkoschumann/muspellheim-config-js.git"
+  },
+  "type": "module",
+  "engines": {
+    "bun": ">=1.4",
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "tsc --project tsconfig.build.json",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
+    "test:watch": "vitest --watch",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "check-types": "tsc --build tsconfig.json"
+  },
+  "bin": {
+    "muspellheim": "./bin/muspellheim.js"
+  },
+  "exports": {
+    "./eslint": {
+      "import": {
+        "types": "./types/eslint.d.ts",
+        "default": "./lib/eslint.js"
+      }
+    },
+    "./prettier": {
+      "import": {
+        "types": "./types/prettier.d.ts",
+        "default": "./lib/prettier.js"
+      }
+    },
+    "./stylelint": {
+      "import": {
+        "types": "./types/stylelint.d.ts",
+        "default": "./lib/stylelint.js"
+      }
+    },
+    "./vitest": {
+      "import": {
+        "types": "./types/vitest.d.ts",
+        "default": "./lib/vitest.js"
+      }
+    },
+    "./globals/*": {
+      "types": "./globals/*.d.ts"
+    },
+    "./tsconfig/*.json": "./tsconfig/*.json",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "bin",
+    "globals",
+    "lib",
+    "tsconfig",
+    "types"
+  ],
+  "dependencies": {
+    "@muspellheim/eslint-config": "0.4.0",
+    "@muspellheim/stylelint-config": "0.4.0",
+    "@muspellheim/typescript-config": "0.4.0",
+    "@muspellheim/vitest-config": "0.4.0",
+    "@types/bun": "1.4.4",
+    "@types/node": "26.6.11",
+    "@vitest/coverage-v8": "5.1.2",
+    "eslint": "10.15.0",
+    "globals": "17.14.0",
+    "prettier": "3.10.1",
+    "stylelint": "18.1.0",
+    "typescript": "6.0.3",
+    "vitest": "5.1.2"
+  }
+}

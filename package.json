@@ -11,10 +11,13 @@
     "node": ">=22"
   },
   "scripts": {
-    "format": "prettier --check .",
-    "format:fix": "prettier --write ."
+    "format": "muspellheim format",
+    "format:fix": "muspellheim format --fix",
+    "lint": "muspellheim lint",
+    "lint:fix": "muspellheim lint --fix",
+    "check-types": "muspellheim check-types"
   },
   "devDependencies": {
-    "prettier": "3.10.1"
+    "@muspellheim/scripts": "workspace:*"
   }
 }
