@@ -36,7 +36,7 @@
     "src"
   ],
   "peerDependencies": {
-    "@sheriff-arch/sheriff-core": "^0.20"
+    "@sheriff-arch/sheriff-core": "^0.21"
   },
   "devDependencies": {
     "@muspellheim/eslint-config": "*",

@@ -66,7 +66,7 @@
         "typescript": "6.0.3",
       },
       "peerDependencies": {
-        "@sheriff-arch/sheriff-core": "^0.20",
+        "@sheriff-arch/sheriff-core": "^0.21",
       },
     },
     "packages/stylelint-config": {
