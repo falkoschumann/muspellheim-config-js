@@ -4,10 +4,7 @@ import { defineConfig } from "eslint/config";
 import globals from "globals";
 
 export * from "@muspellheim/eslint-config";
-export { defineConfig, globalIgnores } from "eslint/config";
-
-/** @typedef {import("eslint/config").Config} Config */
-/** @typedef {import("eslint/config").ConfigObject} ConfigObject */
+export * from "eslint/config";
 
 /**
  * Declares the globals of Node.js like `process`.
