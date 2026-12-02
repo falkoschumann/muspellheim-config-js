@@ -1,6 +1,6 @@
 {
   "name": "@muspellheim/scripts",
-  "version": "0.5.1",
+  "version": "0.5.2",
   "author": "Falko Schumann",
   "license": "MIT",
   "homepage": "https://github.com/falkoschumann/muspellheim-config-js",
@@ -64,10 +64,10 @@
     "types"
   ],
   "dependencies": {
-    "@muspellheim/eslint-config": "0.5.1",
-    "@muspellheim/stylelint-config": "0.5.1",
-    "@muspellheim/typescript-config": "0.5.1",
-    "@muspellheim/vitest-config": "0.5.1",
+    "@muspellheim/eslint-config": "0.5.2",
+    "@muspellheim/stylelint-config": "0.5.2",
+    "@muspellheim/typescript-config": "0.5.2",
+    "@muspellheim/vitest-config": "0.5.2",
     "@types/bun": "1.4.4",
     "@types/node": "26.6.11",
     "@vitest/coverage-v8": "5.1.2",
