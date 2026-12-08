@@ -1,6 +1,6 @@
 {
   "name": "@muspellheim/scripts",
-  "version": "0.5.2",
+  "version": "0.6.0",
   "author": "Falko Schumann",
   "license": "MIT",
   "homepage": "https://github.com/falkoschumann/muspellheim-config-js",
@@ -74,10 +74,10 @@
     "types"
   ],
   "dependencies": {
-    "@muspellheim/eslint-config": "0.5.2",
-    "@muspellheim/sheriff-config": "0.5.2",
-    "@muspellheim/stylelint-config": "0.5.2",
-    "@muspellheim/vitest-config": "0.5.2",
+    "@muspellheim/eslint-config": "0.6.0",
+    "@muspellheim/sheriff-config": "0.6.0",
+    "@muspellheim/stylelint-config": "0.6.0",
+    "@muspellheim/vitest-config": "0.6.0",
     "@sheriff-arch/sheriff-core": "0.21.1",
     "@types/bun": "1.4.5",
     "@types/node": "26.6.11",
