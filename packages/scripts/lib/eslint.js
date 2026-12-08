@@ -7,17 +7,6 @@ export * from "@muspellheim/eslint-config";
 export * from "eslint/config";
 
 /**
- * Declares the globals of Node.js like `process`.
- */
-export const node = defineConfig([
-  {
-    languageOptions: {
-      globals: globals.node,
-    },
-  },
-]);
-
-/**
  * Declares the globals of Vitest like `describe`, `it` and `vi` in tests.
  */
 export const vitest = defineConfig([

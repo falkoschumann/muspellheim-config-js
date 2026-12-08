@@ -5,7 +5,6 @@ import { defineConfig, globalIgnores } from "eslint/config";
 import prettierConfig from "eslint-config-prettier";
 // @ts-expect-error ESLint headers plugin does not have TypeScript types
 import headersPlugin from "eslint-plugin-headers";
-import globals from "globals";
 import ts from "typescript-eslint";
 
 /**
@@ -32,17 +31,13 @@ export const base = ({
     {
       extends: [js.configs.recommended, ts.configs.recommended, prettierConfig],
       files: ["**/*.{js,jsx,mjs,cjs,ts,tsx}"],
+      // The parser of typescript-eslint parses the latest syntax with JSX
+      // like TypeScript and declares the globals of the latest ECMAScript, so
+      // the configuration does not set the ECMAScript version or JSX. The
+      // environments `node` and `web` declare their globals.
       languageOptions: {
-        ecmaVersion: 2023,
-        globals: {
-          ...globals.es2023,
-          ...globals.browser,
-        },
         parserOptions: {
           tsconfigRootDir,
-          ecmaFeatures: {
-            jsx: true,
-          },
         },
       },
       plugins: {

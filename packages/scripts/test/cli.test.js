@@ -337,6 +337,40 @@ export function Counter({ visible }: { visible: boolean }) {
       expect(result.output).toContain("react-hooks/rules-of-hooks");
     });
 
+    it("declares the globals of Node.js in scripts with the default configuration", async () => {
+      writeScript("node.js", "export const cwd = process.cwd();");
+
+      const result = await runInProject(["lint"]);
+
+      expect(result.status, result.output).toBe(0);
+    });
+
+    it("does not declare the globals of browsers in scripts with the default configuration", async () => {
+      writeScript("web.js", "export const title = document.title;");
+
+      const result = await runInProject(["lint"]);
+
+      expect(result.status).not.toBe(0);
+      expect(result.output).toContain("'document' is not defined");
+    });
+
+    it("declares the globals of browsers in scripts with the web configuration", async () => {
+      writeScript("web.js", "export const title = document.title;");
+      writeFileSync(
+        path.join(projectDir, "eslint.config.js"),
+        `// Copyright (c) 2026 Falko Schumann. MIT license.
+
+import { base, defineConfig, vitest, web } from "@muspellheim/scripts/eslint";
+
+export default defineConfig([base(), web, vitest]);
+`,
+      );
+
+      const result = await runInProject(["lint"]);
+
+      expect(result.status, result.output).toBe(0);
+    });
+
     it("checks the dependency rules of Sheriff with a configuration importing from this package", async () => {
       writeSheriffConfig();
       writeLayerViolation();
@@ -696,6 +730,22 @@ function writeTsconfig(configuration) {
       },
       include: ["src"],
     }),
+  );
+}
+
+/**
+ * Writes a JavaScript file with a file header to `src/`.
+ *
+ * @param {string} name
+ * @param {string} code
+ */
+function writeScript(name, code) {
+  writeFileSync(
+    path.join(projectDir, "src", name),
+    `// Copyright (c) 2026 Falko Schumann. MIT license.
+
+${code}
+`,
   );
 }
 

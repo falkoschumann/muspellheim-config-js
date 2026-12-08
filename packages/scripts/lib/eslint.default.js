@@ -5,12 +5,14 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 
-import { base, defineConfig, sheriff, vitest } from "./eslint.js";
+import { base, defineConfig, node, sheriff, vitest } from "./eslint.js";
 
 const cwd = process.cwd();
 
 export default defineConfig([
   base({ tsconfigRootDir: cwd }),
+  // Scripts like the configurations of the tools run in Node.js.
+  node,
   vitest,
   // Without a configuration, Sheriff would check the project with its own
   // defaults.

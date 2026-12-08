@@ -92,14 +92,26 @@ or the configuration packages, so the project does not need to depend on them.
 `eslint.config.js`:
 
 ```javascript
-import { base, defineConfig, react, vitest } from "@muspellheim/scripts/eslint";
+import {
+  base,
+  defineConfig,
+  react,
+  vitest,
+  web,
+} from "@muspellheim/scripts/eslint";
 
 export default defineConfig([
   base({ tsconfigRootDir: import.meta.dirname }),
+  web,
   react,
   vitest,
 ]);
 ```
+
+The default configuration of ESLint declares the globals of Node.js, because
+JavaScript files in a TypeScript project like the configurations of the tools
+usually run in Node.js. An own configuration declares the globals with `node`,
+`web` or both.
 
 `stylelint.config.js`:
 

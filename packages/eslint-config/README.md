@@ -19,18 +19,26 @@ npm install --save-dev typescript@6
 
 Provided configurations:
 
-- `base`
-- `react`
-- `sheriff`
+- `base` with the rules for JavaScript and TypeScript, the parser of
+  typescript-eslint parses the latest ECMAScript and JSX
+- `node` declares the globals of Node.js
+- `web` declares the globals of browsers
+- `react` with the rules for React
+- `sheriff` checks the module boundaries with Sheriff
+
+Like the TypeScript configurations, `base` does not declare the globals of an
+environment. Add `node`, `web` or both, for example for an Electron preload
+script. The globals only matter for JavaScript files, TypeScript checks the
+globals of TypeScript files.
 
 Create `eslint.config.js`:
 
 ```typescript
 import { defineConfig } from "eslint/config";
 
-import { base, react, sheriff } from "@muspellheim/eslint-config";
+import { base, react, sheriff, web } from "@muspellheim/eslint-config";
 
-const config = defineConfig([base(), react, sheriff]);
+const config = defineConfig([base(), web, react, sheriff]);
 
 export default config;
 ```
