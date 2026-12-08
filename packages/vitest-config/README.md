@@ -19,18 +19,15 @@ npm install --save-dev @vitest/coverage-v8@5
 
 Provided configurations:
 
-- `base`
-- `web`
+- `base` for tests in Node.js with thresholds for the coverage
+- `web` extends `base` and runs tests in a DOM with jsdom
 
 Create `vitest.config.ts` or `vitest.config.js` ...
 
 Example 1:
 
 ```typescript
-import { base, web } from "@muspellheim/vitest-config";
-import { defineConfig, mergeConfig } from "vitest/config";
-
-export default mergeConfig(base, web);
+export { web as default } from "@muspellheim/vitest-config";
 ```
 
 Example 2:

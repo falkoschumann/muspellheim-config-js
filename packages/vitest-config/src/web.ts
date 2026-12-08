@@ -1,10 +1,15 @@
 // Copyright (c) 2026 Falko Schumann. MIT license.
 
-import { defineConfig } from "vitest/config";
+import { defineConfig, mergeConfig } from "vitest/config";
 
-export const web = defineConfig({
-  test: {
-    environment: "jsdom",
-    isolate: false,
-  },
-});
+import { base } from "./base.ts";
+
+export const web = mergeConfig(
+  base,
+  defineConfig({
+    test: {
+      environment: "jsdom",
+      isolate: false,
+    },
+  }),
+);

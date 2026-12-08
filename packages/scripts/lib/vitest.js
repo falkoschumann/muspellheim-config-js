@@ -5,15 +5,17 @@ import { defineConfig, mergeConfig } from "vitest/config";
 
 export { configDefaults, defineConfig, mergeConfig } from "vitest/config";
 
-/**
- * Enables the globals of Vitest, so tests do not need to import `vitest`.
- *
- * Importing `vi` from another module than `vitest` breaks the hoisting of
- * `vi.mock()` and `vi.hoisted()`.
- */
-export const base = mergeConfig(
-  vitestConfig.base,
-  defineConfig({ test: { globals: true } }),
-);
+// Importing `vi` from another module than `vitest` breaks the hoisting of
+// `vi.mock()` and `vi.hoisted()`, so the configurations enable the globals.
+const globals = defineConfig({ test: { globals: true } });
 
-export const web = mergeConfig(base, vitestConfig.web);
+/**
+ * Runs tests in Node.js with the globals of Vitest, so tests do not need to
+ * import `vitest`.
+ */
+export const base = mergeConfig(vitestConfig.base, globals);
+
+/**
+ * Extends `base` and runs tests in a DOM with jsdom.
+ */
+export const web = mergeConfig(vitestConfig.web, globals);

@@ -474,6 +474,46 @@ export { web as default } from "@muspellheim/scripts/vitest";
       expect(result.output).toContain("3 passed");
     });
 
+    it("checks the coverage thresholds of base with the web configuration", async () => {
+      writeFileSync(
+        path.join(projectDir, "vitest.config.js"),
+        `// Copyright (c) 2026 Falko Schumann. MIT license.
+
+export { web as default } from "@muspellheim/scripts/vitest";
+`,
+      );
+      writeFileSync(
+        path.join(projectDir, "src", "untested.ts"),
+        `// Copyright (c) 2026 Falko Schumann. MIT license.
+
+export function untested(a: number, b: number): number {
+  const sum = a + b;
+  const product = a * b;
+  const difference = a - b;
+  const quotient = a / b;
+  return sum + product + difference + quotient;
+}
+`,
+      );
+      // Vitest only covers files loaded by a test.
+      writeFileSync(
+        path.join(projectDir, "src", "untested.test.ts"),
+        `// Copyright (c) 2026 Falko Schumann. MIT license.
+
+import { untested } from "./untested.ts";
+
+it("loads the module", () => {
+  expect(untested).toBeTypeOf("function");
+});
+`,
+      );
+
+      const result = await runInProject(["test", "--coverage"]);
+
+      expect(result.status).not.toBe(0);
+      expect(result.output).toContain("does not meet global threshold");
+    });
+
     it("runs tests without a DOM by default", async () => {
       writeDomTest();
 
