@@ -5,6 +5,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  renameSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -336,6 +337,42 @@ export function Counter({ visible }: { visible: boolean }) {
       expect(result.output).toContain("react-hooks/rules-of-hooks");
     });
 
+    it("checks the dependency rules of Sheriff with a configuration importing from this package", async () => {
+      writeSheriffConfig();
+      writeLayerViolation();
+
+      const result = await runInProject(["lint"]);
+
+      expect(result.status).not.toBe(0);
+      expect(result.output).toContain("src/domain/order.ts");
+      expect(result.output).toContain("@sheriff-arch/sheriff/dependency-rule");
+    });
+
+    it("passes the dependency rules of Sheriff for allowed dependencies", async () => {
+      writeSheriffConfig();
+      writeFileSync(
+        path.join(projectDir, "src", "main.ts"),
+        `// Copyright (c) 2026 Falko Schumann. MIT license.
+
+import { greet } from "./greeting.ts";
+
+console.info(greet("Alice"));
+`,
+      );
+
+      const result = await runInProject(["lint"]);
+
+      expect(result.status, result.output).toBe(0);
+    });
+
+    it("does not check the dependency rules of Sheriff without its configuration", async () => {
+      writeLayerViolation();
+
+      const result = await runInProject(["lint"]);
+
+      expect(result.status, result.output).toBe(0);
+    });
+
     it("uses an own Stylelint configuration in package.json", async () => {
       // The configuration does not support SCSS.
       rmSync(path.join(projectDir, "src", "theme.scss"));
@@ -619,6 +656,71 @@ function writeTsconfig(configuration) {
       },
       include: ["src"],
     }),
+  );
+}
+
+/**
+ * Writes the configuration of Sheriff and a solution style
+ * `tsconfig.json`. Sheriff only resolves a relative `extends`, not one of a
+ * package.
+ */
+function writeSheriffConfig() {
+  renameSync(
+    path.join(projectDir, "tsconfig.json"),
+    path.join(projectDir, "tsconfig.app.json"),
+  );
+  writeFileSync(
+    path.join(projectDir, "tsconfig.json"),
+    JSON.stringify({
+      files: [],
+      references: [{ path: "./tsconfig.app.json" }],
+    }),
+  );
+  writeFileSync(
+    path.join(projectDir, "sheriff.config.ts"),
+    `// Copyright (c) 2026 Falko Schumann. MIT license.
+
+import { base, type SheriffConfig } from "@muspellheim/scripts/sheriff";
+
+export const config: SheriffConfig = {
+  ...base,
+  entryPoints: { main: "src/main.ts" },
+};
+`,
+  );
+}
+
+/**
+ * Writes a domain depending on the application, which the dependency rules
+ * of the configuration `base` forbid.
+ */
+function writeLayerViolation() {
+  mkdirSync(path.join(projectDir, "src", "application"));
+  mkdirSync(path.join(projectDir, "src", "domain"));
+  writeFileSync(
+    path.join(projectDir, "src", "application", "order_service.ts"),
+    `// Copyright (c) 2026 Falko Schumann. MIT license.
+
+export const serviceName = "orders";
+`,
+  );
+  writeFileSync(
+    path.join(projectDir, "src", "domain", "order.ts"),
+    `// Copyright (c) 2026 Falko Schumann. MIT license.
+
+import { serviceName } from "../application/order_service.ts";
+
+export const orderSource = serviceName;
+`,
+  );
+  writeFileSync(
+    path.join(projectDir, "src", "main.ts"),
+    `// Copyright (c) 2026 Falko Schumann. MIT license.
+
+import { orderSource } from "./domain/order.ts";
+
+console.info(orderSource);
+`,
   );
 }
 

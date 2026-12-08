@@ -2,6 +2,17 @@
 
 // Default configuration if a project does not have its own.
 
-import { base, defineConfig, vitest } from "./eslint.js";
+import { existsSync } from "node:fs";
+import path from "node:path";
 
-export default defineConfig([base({ tsconfigRootDir: process.cwd() }), vitest]);
+import { base, defineConfig, sheriff, vitest } from "./eslint.js";
+
+const cwd = process.cwd();
+
+export default defineConfig([
+  base({ tsconfigRootDir: cwd }),
+  vitest,
+  // Without a configuration, Sheriff would check the project with its own
+  // defaults.
+  existsSync(path.join(cwd, "sheriff.config.ts")) ? sheriff : [],
+]);

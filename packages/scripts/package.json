@@ -38,6 +38,16 @@
         "default": "./lib/prettier.js"
       }
     },
+    "./sheriff": {
+      "import": {
+        "types": "./types/sheriff.d.ts",
+        "default": "./lib/sheriff.js"
+      },
+      "require": {
+        "types": "./types/sheriff.d.ts",
+        "default": "./lib/sheriff.cjs"
+      }
+    },
     "./stylelint": {
       "import": {
         "types": "./types/stylelint.d.ts",
@@ -65,8 +75,10 @@
   ],
   "dependencies": {
     "@muspellheim/eslint-config": "0.5.2",
+    "@muspellheim/sheriff-config": "0.5.2",
     "@muspellheim/stylelint-config": "0.5.2",
     "@muspellheim/vitest-config": "0.5.2",
+    "@sheriff-arch/sheriff-core": "0.21.1",
     "@types/bun": "1.4.5",
     "@types/node": "26.6.11",
     "@vitest/coverage-v8": "5.1.2",

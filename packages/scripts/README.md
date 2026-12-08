@@ -128,6 +128,53 @@ import { defineConfig, mergeConfig, web } from "@muspellheim/scripts/vitest";
 export default mergeConfig(web, defineConfig({ test: { setupFiles: [] } }));
 ```
 
+### Sheriff
+
+`muspellheim lint` checks the module boundaries with
+[Sheriff](https://sheriff.softarc.io) if the project contains
+`sheriff.config.ts`. Import the configuration from this package:
+
+```typescript
+import { base, type SheriffConfig } from "@muspellheim/scripts/sheriff";
+
+export const config: SheriffConfig = {
+  ...base,
+  entryPoints: { main: "src/main.ts" },
+};
+```
+
+Provided configurations:
+
+- `base` for the layers in `src/`
+- `components` for components in `src/` with their own layers
+
+The module also exports `anyTag`, `noDependencies` and `sameTag` for own
+dependency rules.
+
+Sheriff searches `sheriff.config.ts` beside the `tsconfig.json` nearest to an
+entry point. It only resolves a relative `extends` of the `tsconfig.json` and
+not one of a package like `@muspellheim/scripts/tsconfig/node.json`. Use a
+`tsconfig.json` with references instead, and extend the configuration of this
+package in the referenced configurations:
+
+```json
+{
+  "files": [],
+  "references": [{ "path": "./tsconfig.app.json" }]
+}
+```
+
+An own ESLint configuration adds the rules of Sheriff with `sheriff`:
+
+```javascript
+import { base, defineConfig, sheriff } from "@muspellheim/scripts/eslint";
+
+export default defineConfig([
+  base({ tsconfigRootDir: import.meta.dirname }),
+  sheriff,
+]);
+```
+
 ### Monorepo
 
 In a monorepo, each package depends on this package and adds the scripts to its

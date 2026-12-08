@@ -13,4 +13,9 @@ export default defineConfig([
   base({ tsconfigRootDir: import.meta.dirname }),
   node,
   vitest,
+  {
+    // CommonJS modules for tools that only require their configuration.
+    files: ["**/*.cjs"],
+    rules: { "@typescript-eslint/no-require-imports": "off" },
+  },
 ]);
