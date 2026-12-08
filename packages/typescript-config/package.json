@@ -18,6 +18,16 @@
     "tsconfig.web.json"
   ],
   "peerDependencies": {
+    "@types/bun": "^1.4",
+    "@types/node": ">=22",
     "typescript": "^6"
+  },
+  "peerDependenciesMeta": {
+    "@types/bun": {
+      "optional": true
+    },
+    "@types/node": {
+      "optional": true
+    }
   }
 }

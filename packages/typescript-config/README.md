@@ -20,6 +20,20 @@ npm install @muspellheim/typescript-config
 npm install --save-dev typescript@6
 ```
 
+The configurations for Node.js and Bun include their types, so the project
+depends on them too:
+
+```bash
+# for tsconfig.node.json and tsconfig.electron-preload.json
+npm install --save-dev @types/node
+
+# for tsconfig.bun.json
+npm install --save-dev @types/node @types/bun
+```
+
+Install the version of `@types/node` matching the major version of Node.js the
+project runs on, at least 22.
+
 ## Usage
 
 Create `tsconfig.json`:

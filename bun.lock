@@ -92,8 +92,14 @@
       "name": "@muspellheim/typescript-config",
       "version": "0.5.2",
       "peerDependencies": {
+        "@types/bun": "^1.4",
+        "@types/node": ">=22",
         "typescript": "^6",
       },
+      "optionalPeers": [
+        "@types/bun",
+        "@types/node",
+      ],
     },
     "packages/vitest-config": {
       "name": "@muspellheim/vitest-config",
