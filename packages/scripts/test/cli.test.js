@@ -103,6 +103,21 @@ export default { ...base, rules: { "color-hex-length": null } };
   });
 });
 
+describe("CLI installed isolated like Bun in a workspace", () => {
+  beforeEach(() => {
+    projectDir = path.join(tempDir, "packages", "app");
+    cpSync(FIXTURE_DIR, projectDir, { recursive: true });
+    linkThisPackageFromStore(projectDir);
+  });
+
+  it("runs tests with the TypeScript configuration of this package", async () => {
+    const result = await runInProject(["test"]);
+
+    expect(result.status, result.output).toBe(0);
+    expect(result.output).toContain("2 passed");
+  });
+});
+
 describe("CLI", () => {
   beforeEach(() => {
     projectDir = createProject(tempDir);
@@ -554,6 +569,38 @@ function linkThisPackage(dir) {
   const scopeDir = path.join(dir, "node_modules", "@muspellheim");
   mkdirSync(scopeDir, { recursive: true });
   symlinkSync(PACKAGE_DIR, path.join(scopeDir, "scripts"), "dir");
+}
+
+/**
+ * Links this package like Bun installs it isolated in a workspace: the project
+ * links to a copy in a store, and the dependencies of this package are only
+ * its siblings in the store, not in the `node_modules` of the project. Vite
+ * resolves configurations from the path of the link, not from the store.
+ *
+ * Only the files for the TypeScript configurations are copied, the tools still
+ * run from this package.
+ *
+ * @param {string} dir
+ */
+function linkThisPackageFromStore(dir) {
+  const storeScopeDir = path.join(
+    tempDir,
+    "node_modules",
+    ".bun",
+    "@muspellheim+scripts",
+    "node_modules",
+    "@muspellheim",
+  );
+  const storePackageDir = path.join(storeScopeDir, "scripts");
+  mkdirSync(storePackageDir, { recursive: true });
+  for (const file of ["package.json", "globals", "tsconfig"]) {
+    cpSync(path.join(PACKAGE_DIR, file), path.join(storePackageDir, file), {
+      recursive: true,
+    });
+  }
+  const scopeDir = path.join(dir, "node_modules", "@muspellheim");
+  mkdirSync(scopeDir, { recursive: true });
+  symlinkSync(storePackageDir, path.join(scopeDir, "scripts"), "dir");
 }
 
 /**

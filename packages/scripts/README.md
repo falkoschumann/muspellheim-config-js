@@ -66,6 +66,26 @@ Provided TypeScript configurations:
 All configurations include the globals of Vitest. The project does not need to
 depend on `@types/node`, `@types/bun` or `vitest`.
 
+An own `types` replaces the types of the configuration. Without an own
+dependency on `@types/node`, `@types/bun` or `vitest`, add the globals of this
+package instead of `node`, `bun` or `vitest/globals`:
+
+```json
+{
+  "extends": "@muspellheim/scripts/tsconfig/web.json",
+  "compilerOptions": {
+    "types": ["@muspellheim/scripts/globals/vitest", "vite/client"]
+  },
+  "include": ["src"]
+}
+```
+
+Globals provided by this package:
+
+- `@muspellheim/scripts/globals/node` with the types of Node.js
+- `@muspellheim/scripts/globals/bun` with the types of Bun
+- `@muspellheim/scripts/globals/vitest` with the globals of Vitest
+
 To customize a configuration, import it from this package and not from the tools
 or the configuration packages, so the project does not need to depend on them.
 

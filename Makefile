@@ -19,6 +19,7 @@ distclean: clean
 	rm -f *.tgz
 	rm -rf packages/*/dist
 	rm -rf packages/*/types
+	rm -rf packages/scripts/tsconfig
 	rm -rf node_modules packages/*/node_modules
 
 dist: build

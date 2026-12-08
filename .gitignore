@@ -46,6 +46,7 @@ target/
 build/
 dist/
 types/
+/packages/scripts/tsconfig/
 /RELEASE_NOTES.md
 .env.local
 *.log
