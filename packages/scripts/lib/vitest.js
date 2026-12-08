@@ -3,7 +3,7 @@
 import * as vitestConfig from "@muspellheim/vitest-config";
 import { defineConfig, mergeConfig } from "vitest/config";
 
-export { defineConfig, mergeConfig } from "vitest/config";
+export { configDefaults, defineConfig, mergeConfig } from "vitest/config";
 
 /**
  * Enables the globals of Vitest, so tests do not need to import `vitest`.
