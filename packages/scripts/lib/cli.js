@@ -1,14 +1,15 @@
 // Copyright (c) 2026 Falko Schumann. MIT license.
 
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 
 /**
  * @import {
  *   Command,
  *   Context,
+ *   InitConfig,
  *   RunOptions,
  *   RunResult,
  *   Tool,
@@ -17,84 +18,153 @@ import { fileURLToPath } from "node:url";
 
 const STYLE_FILES = "**/*.{css,scss}";
 
-const VITEST_CONFIG_FILES = ["vitest", "vite"].flatMap((name) =>
-  ["ts", "mts", "cts", "js", "mjs", "cjs"].map(
-    (extension) => `${name}.config.${extension}`,
-  ),
+const SCRIPT_EXTENSIONS = ["js", "mjs", "cjs", "ts", "mts", "cts"];
+
+const ESLINT_CONFIG_FILES = SCRIPT_EXTENSIONS.map(
+  (extension) => `eslint.config.${extension}`,
 );
+
+const PRETTIER_CONFIG_FILES = [
+  ".prettierrc",
+  ...["json", "yaml", "yml", "json5", "toml", ...SCRIPT_EXTENSIONS].map(
+    (extension) => `.prettierrc.${extension}`,
+  ),
+  ...SCRIPT_EXTENSIONS.map((extension) => `prettier.config.${extension}`),
+];
+
+const STYLELINT_CONFIG_FILES = [
+  ".stylelintrc",
+  ...["json", "yaml", "yml", "js", "mjs", "cjs"].map(
+    (extension) => `.stylelintrc.${extension}`,
+  ),
+  ...["js", "mjs", "cjs"].map((extension) => `stylelint.config.${extension}`),
+];
+
+const VITEST_CONFIG_FILES = ["vitest", "vite"].flatMap((name) =>
+  SCRIPT_EXTENSIONS.map((extension) => `${name}.config.${extension}`),
+);
+
+// The configurations are found like the tools find them: ESLint, Prettier
+// and Stylelint search from the project upwards, Vitest only in the project.
 
 /** @satisfies {Record<string, Tool>} */
 const TOOLS = {
   eslint: {
+    name: "ESLint",
     packageName: "eslint",
     binName: "eslint",
-    async hasConfig(cwd) {
-      const { ESLint } = await import("eslint");
-      return (await new ESLint({ cwd }).findConfigFile()) != null;
-    },
-    defaultConfigArgs: () => ["--config", defaultConfig("eslint")],
+    hasConfig: (cwd, args) =>
+      hasConfigOption(args) || findUp(cwd, hasFile(ESLINT_CONFIG_FILES)),
   },
   prettier: {
+    name: "Prettier",
     packageName: "prettier",
     binName: "prettier",
-    async hasConfig(cwd) {
-      const prettier = await import("prettier");
-      return (await prettier.resolveConfigFile(fileInDir(cwd))) != null;
-    },
-    defaultConfigArgs: () => ["--config", defaultConfig("prettier")],
+    hasConfig: (cwd, args) =>
+      hasConfigOption(args) ||
+      findUp(
+        cwd,
+        (dir) =>
+          hasFile(PRETTIER_CONFIG_FILES)(dir) ||
+          hasPackageJsonKey(dir, "prettier"),
+      ),
   },
   stylelint: {
+    name: "Stylelint",
     packageName: "stylelint",
     binName: "stylelint",
-    async hasConfig(cwd) {
-      const { default: stylelint } = await import("stylelint");
-      try {
-        await stylelint.resolveConfig(fileInDir(cwd), { cwd });
-        return true;
-      } catch (error) {
-        // Stylelint throws instead of returning nothing.
-        if (
-          error instanceof Error &&
-          error.message.startsWith("No configuration provided")
-        ) {
-          return false;
-        }
-        throw error;
-      }
-    },
-    defaultConfigArgs: (cwd) => [
-      "--config",
-      defaultConfig("stylelint"),
-      // Resolve relative paths like ignored files from the project.
-      "--config-basedir",
-      cwd,
-    ],
+    optional: true,
+    hasConfig: (cwd, args) =>
+      hasConfigOption(args) ||
+      findUp(
+        cwd,
+        (dir) =>
+          hasFile(STYLELINT_CONFIG_FILES)(dir) ||
+          hasPackageJsonKey(dir, "stylelint"),
+      ),
   },
   typescript: {
+    name: "TypeScript",
     packageName: "typescript",
     binName: "tsc",
   },
   vitest: {
+    name: "Vitest",
     packageName: "vitest",
     binName: "vitest",
-    // Vitest only looks for a configuration in the root of the project.
-    async hasConfig(cwd, args) {
-      return (
-        args.some((arg) => arg === "--config" || arg === "-c") ||
-        VITEST_CONFIG_FILES.some((file) => existsSync(path.join(cwd, file)))
-      );
-    },
-    defaultConfigArgs: (cwd) => [
-      "--config",
-      defaultConfig("vitest"),
-      "--root",
-      cwd,
-    ],
+    hasConfig: (cwd, args) =>
+      hasConfigOption(args) || hasFile(VITEST_CONFIG_FILES)(cwd),
   },
 };
 
+const FILE_HEADER = `// Copyright (c) ${new Date().getFullYear()} Falko Schumann. MIT license.`;
+
+/**
+ * The configurations `init` creates, if the project does not have them.
+ *
+ * @type {InitConfig[]}
+ */
+const INIT_CONFIGS = [
+  {
+    tool: TOOLS.eslint,
+    file: {
+      name: "eslint.config.js",
+      content: `${FILE_HEADER}
+
+import { recommended } from "@muspellheim/scripts/eslint";
+
+export default recommended({ root: import.meta.dirname });
+`,
+    },
+  },
+  {
+    tool: TOOLS.prettier,
+    packageJson: {
+      key: "prettier",
+      value: "@muspellheim/scripts/prettier/default",
+    },
+  },
+  {
+    tool: TOOLS.stylelint,
+    // Not with `extends` in package.json: Stylelint resolves the ignored
+    // files of an extended configuration from its package, not from the
+    // project.
+    file: {
+      name: "stylelint.config.js",
+      content: `${FILE_HEADER}
+
+export { default } from "@muspellheim/scripts/stylelint/default";
+`,
+    },
+  },
+  {
+    tool: TOOLS.vitest,
+    // The root of a monorepo has no tests, each package has its own
+    // configuration.
+    skipInWorkspaceRoot: true,
+    file: {
+      name: "vitest.config.js",
+      content: `${FILE_HEADER}
+
+export { default } from "@muspellheim/scripts/vitest/default";
+`,
+    },
+  },
+];
+
 /** @type {Record<string, Command>} */
 const COMMANDS = {
+  init: {
+    synopsis: "init",
+    description: "Create missing configurations and list missing tools",
+    async run(options, context) {
+      if (!checkNoOptions("init", options, context)) {
+        return 1;
+      }
+
+      return init(context);
+    },
+  },
   format: {
     synopsis: "format [--fix]",
     description: "Check or fix the formatting with Prettier",
@@ -122,12 +192,8 @@ const COMMANDS = {
 
       const fixArgs = fix ? ["--fix"] : [];
       // Run both linters to report all findings at once.
-      const eslintStatus = await runTool(
-        TOOLS.eslint,
-        [".", ...fixArgs],
-        context,
-      );
-      const stylelintStatus = await runTool(
+      const eslintStatus = runTool(TOOLS.eslint, [".", ...fixArgs], context);
+      const stylelintStatus = runTool(
         TOOLS.stylelint,
         [STYLE_FILES, "--allow-empty-input", ...fixArgs],
         context,
@@ -166,7 +232,7 @@ ${Object.values(COMMANDS)
   .join("\n")}
 
 Options of test and check-types are passed to Vitest and TypeScript.
-Without an own configuration the default configuration is used.`;
+The project depends on the tools and has their configurations.`;
 
 /**
  * Runs a command of the build system.
@@ -213,6 +279,24 @@ async function runCommand(name, options, context) {
 }
 
 /**
+ * @param {string} command
+ * @param {string[]} options
+ * @param {Context} context
+ * @returns {boolean} whether there are no options
+ */
+function checkNoOptions(command, options, context) {
+  if (options.length > 0) {
+    print(
+      `Unknown options for ${command}: ${options.join(" ")}\n\n${USAGE}`,
+      context,
+    );
+    return false;
+  }
+
+  return true;
+}
+
+/**
  * Parses the options of a command that only knows `--fix`.
  *
  * @param {string} command
@@ -223,11 +307,7 @@ async function runCommand(name, options, context) {
  */
 function parseFixOption(command, options, context) {
   const unknown = options.filter((option) => option !== "--fix");
-  if (unknown.length > 0) {
-    print(
-      `Unknown options for ${command}: ${unknown.join(" ")}\n\n${USAGE}`,
-      context,
-    );
+  if (!checkNoOptions(command, unknown, context)) {
     return undefined;
   }
 
@@ -235,51 +315,139 @@ function parseFixOption(command, options, context) {
 }
 
 /**
- * Runs a tool with the default configuration, if the project does not have
- * an own.
+ * Creates the missing configurations of the project and lists the tools the
+ * project does not depend on. Existing configurations are not changed.
  *
- * @param {Tool} tool
- * @param {string[]} args
  * @param {Context} context
- * @returns {Promise<number>} the exit code
+ * @returns {number} the exit code
  */
-async function runTool(tool, args, context) {
-  const { defaultConfigArgs } = tool;
-  const configArgs =
-    defaultConfigArgs != null && !(await hasOwnConfig(tool, args, context.cwd))
-      ? defaultConfigArgs(context.cwd)
-      : [];
-  return execute(tool, [...args, ...configArgs], context);
+function init(context) {
+  const { cwd } = context;
+  const packageJsonPath = path.join(cwd, "package.json");
+  if (!existsSync(packageJsonPath)) {
+    print(`No package.json found in ${cwd}.`, context);
+    return 1;
+  }
+
+  /** @type {Record<string, unknown>} */
+  const packageJson = JSON.parse(readFileSync(packageJsonPath, "utf8"));
+  const isWorkspaceRoot = packageJson["workspaces"] != null;
+  let packageJsonChanged = false;
+  for (const config of INIT_CONFIGS) {
+    if (
+      (config.skipInWorkspaceRoot && isWorkspaceRoot) ||
+      config.tool.hasConfig?.(cwd, [])
+    ) {
+      continue;
+    }
+
+    if (config.file != null) {
+      writeFileSync(path.join(cwd, config.file.name), config.file.content);
+      print(`Created ${config.file.name}`, context);
+    }
+    if (config.packageJson != null) {
+      packageJson[config.packageJson.key] = config.packageJson.value;
+      packageJsonChanged = true;
+      print(`Added ${config.packageJson.key} to package.json`, context);
+    }
+  }
+  if (packageJsonChanged) {
+    writeFileSync(packageJsonPath, `${JSON.stringify(packageJson, null, 2)}\n`);
+  }
+
+  const missing = missingPeerDependencies(cwd);
+  if (missing.length > 0) {
+    print(
+      `Add the missing tools to the project:\n\n  ${addDevCommand(context.env)} ${missing.join(" ")}`,
+      context,
+    );
+  }
+  return 0;
 }
 
 /**
- * @param {Tool} tool
- * @param {string[]} args
+ * Returns the peer dependencies of this package the project does not
+ * resolve, with their version range.
+ *
  * @param {string} cwd
  */
-async function hasOwnConfig(tool, args, cwd) {
-  try {
-    return (await tool.hasConfig?.(cwd, args)) ?? false;
-  } catch {
-    // An invalid configuration is still an own configuration. The tool
-    // reports the error itself.
-    return true;
-  }
+function missingPeerDependencies(cwd) {
+  /** @type {{ peerDependencies: Record<string, string> }} */
+  const { peerDependencies } = JSON.parse(
+    readFileSync(new URL("../package.json", import.meta.url), "utf8"),
+  );
+  return Object.entries(peerDependencies)
+    .filter(([name]) => resolvePackageJson(name, cwd) == null)
+    .map(([name, range]) => `${name}@${range}`);
 }
 
 /**
- * Runs the binary of a tool with the current Node.js.
+ * Returns the command to add development dependencies with the package
+ * manager running this script.
  *
- * The binary is resolved from this package and not from the project, so the
- * project does not need to depend on the tool itself.
+ * @param {NodeJS.ProcessEnv} env
+ */
+function addDevCommand(env) {
+  const userAgent = env["npm_config_user_agent"] ?? "";
+  if (userAgent.startsWith("bun")) {
+    return "bun add --dev";
+  }
+  if (userAgent.startsWith("pnpm")) {
+    return "pnpm add --save-dev";
+  }
+  if (userAgent.startsWith("yarn")) {
+    return "yarn add --dev";
+  }
+  return "npm install --save-dev";
+}
+
+/**
+ * Runs a tool of the project.
+ *
+ * The tool and its configuration are resolved from the project like an IDE
+ * does, so the command line and the IDE use the same tool and configuration.
  *
  * @param {Tool} tool
  * @param {string[]} args
  * @param {Context} context
  * @returns {number} the exit code
  */
-function execute(tool, args, context) {
-  const result = spawnSync(process.execPath, [resolveBin(tool), ...args], {
+function runTool(tool, args, context) {
+  const bin = resolveBin(tool, context.cwd);
+  if (bin == null) {
+    if (tool.optional) {
+      print(`Skip ${tool.name}, it is not installed.`, context);
+      return 0;
+    }
+
+    print(
+      `${tool.name} is not installed. Run "muspellheim init" to list the missing tools.`,
+      context,
+    );
+    return 1;
+  }
+
+  if (tool.hasConfig != null && !tool.hasConfig(context.cwd, args)) {
+    print(
+      `No configuration of ${tool.name} found. Run "muspellheim init" to create it.`,
+      context,
+    );
+    return 1;
+  }
+
+  return execute(bin, args, context);
+}
+
+/**
+ * Runs a binary with the current Node.js.
+ *
+ * @param {string} bin
+ * @param {string[]} args
+ * @param {Context} context
+ * @returns {number} the exit code
+ */
+function execute(bin, args, context) {
+  const result = spawnSync(process.execPath, [bin, ...args], {
     cwd: context.cwd,
     env: context.env,
     stdio: context.stdio,
@@ -296,12 +464,18 @@ function execute(tool, args, context) {
 }
 
 /**
+ * Returns the path of the binary of a tool the project resolves.
+ *
  * @param {Tool} tool
+ * @param {string} cwd
+ * @returns {string | undefined}
  */
-function resolveBin({ packageName, binName }) {
-  const packageJsonPath = fileURLToPath(
-    import.meta.resolve(`${packageName}/package.json`),
-  );
+function resolveBin({ packageName, binName }, cwd) {
+  const packageJsonPath = resolvePackageJson(packageName, cwd);
+  if (packageJsonPath == null) {
+    return undefined;
+  }
+
   const { bin } = JSON.parse(readFileSync(packageJsonPath, "utf8"));
   // A package with a single binary can declare it as string.
   const binPath = typeof bin === "string" ? bin : bin[binName];
@@ -309,26 +483,72 @@ function resolveBin({ packageName, binName }) {
 }
 
 /**
- * Returns the path of the default configuration of a tool.
+ * Returns the path of the `package.json` of a package the project resolves.
  *
- * The files are not named like configuration files, so the tools do not
- * find them for the files of this package.
- *
- * @param {string} toolName
+ * @param {string} packageName
+ * @param {string} cwd
+ * @returns {string | undefined}
  */
-function defaultConfig(toolName) {
-  return fileURLToPath(new URL(`./${toolName}.default.js`, import.meta.url));
+function resolvePackageJson(packageName, cwd) {
+  const require = createRequire(path.join(cwd, "package.json"));
+  try {
+    return require.resolve(`${packageName}/package.json`);
+  } catch {
+    return undefined;
+  }
 }
 
 /**
- * Returns a path of a file in a directory to start the search for a
- * configuration from. Stylelint and Prettier search a configuration for a
- * file, beginning in the directory of the file.
- *
- * @param {string} dir
+ * @param {string[]} args
  */
-function fileInDir(dir) {
-  return path.join(dir, "index.js");
+function hasConfigOption(args) {
+  return args.some((arg) => arg === "--config" || arg === "-c");
+}
+
+/**
+ * @param {string} dir the directory to start from
+ * @param {(dir: string) => boolean} predicate
+ * @returns {boolean} whether the directory or a parent matches
+ */
+function findUp(dir, predicate) {
+  let current = path.resolve(dir);
+  for (;;) {
+    if (predicate(current)) {
+      return true;
+    }
+
+    const parent = path.dirname(current);
+    if (parent === current) {
+      return false;
+    }
+    current = parent;
+  }
+}
+
+/**
+ * @param {string[]} files
+ * @returns {(dir: string) => boolean}
+ */
+function hasFile(files) {
+  return (dir) => files.some((file) => existsSync(path.join(dir, file)));
+}
+
+/**
+ * @param {string} dir
+ * @param {string} key
+ */
+function hasPackageJsonKey(dir, key) {
+  const file = path.join(dir, "package.json");
+  if (!existsSync(file)) {
+    return false;
+  }
+
+  try {
+    return Object.hasOwn(JSON.parse(readFileSync(file, "utf8")), key);
+  } catch {
+    // An invalid package.json is not a configuration.
+    return false;
+  }
 }
 
 /**

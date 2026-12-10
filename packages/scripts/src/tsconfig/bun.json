@@ -5,8 +5,7 @@
   "compilerOptions": {
     "types": [
       "@muspellheim/scripts/globals/node",
-      "@muspellheim/scripts/globals/bun",
-      "@muspellheim/scripts/globals/vitest"
+      "@muspellheim/scripts/globals/bun"
     ]
   }
 }

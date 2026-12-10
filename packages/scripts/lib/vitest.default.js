@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Falko Schumann. MIT license.
 
-// Default configuration if a project does not have its own.
+// The recommended configuration, to export in vitest.config.js:
+// export { default } from "@muspellheim/scripts/vitest/default";
 
 import { base } from "./vitest.js";
 

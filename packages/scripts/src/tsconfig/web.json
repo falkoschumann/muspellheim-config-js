@@ -1,8 +1,5 @@
 {
   "$schema": "https://json.schemastore.org/tsconfig",
   "display": "Web",
-  "extends": "@muspellheim/typescript-config/tsconfig.web.json",
-  "compilerOptions": {
-    "types": ["@muspellheim/scripts/globals/vitest"]
-  }
+  "extends": "@muspellheim/typescript-config/tsconfig.web.json"
 }

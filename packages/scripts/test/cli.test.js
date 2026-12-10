@@ -2,9 +2,11 @@
 
 import {
   cpSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
   renameSync,
   rmSync,
   symlinkSync,
@@ -13,10 +15,19 @@ import {
 import os from "node:os";
 import path from "node:path";
 
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+
 import { run } from "../lib/cli.js";
 
 const PACKAGE_DIR = path.resolve(import.meta.dirname, "..");
 const FIXTURE_DIR = path.join(import.meta.dirname, "fixtures", "basic");
+
+/** @type {Record<string, string>} */
+const PEER_DEPENDENCIES = JSON.parse(
+  readFileSync(path.join(PACKAGE_DIR, "package.json"), "utf8"),
+).peerDependencies;
+
+const TOOLS = Object.keys(PEER_DEPENDENCIES);
 
 /** @type {string} */
 let tempDir;
@@ -42,8 +53,12 @@ describe("CLI in a monorepo", () => {
         workspaces: ["packages/*"],
       }),
     );
+    // The package finds the tools in the root, like a package manager
+    // hoisting the dependencies.
     linkThisPackage(tempDir);
-    projectDir = createProject(path.join(tempDir, "packages", "app"));
+    linkTools(tempDir);
+    projectDir = path.join(tempDir, "packages", "app");
+    cpSync(FIXTURE_DIR, projectDir, { recursive: true });
   });
 
   it("formats with the Prettier configuration of the root", async () => {
@@ -71,12 +86,12 @@ import {
   base,
   defineConfig,
   globalIgnores,
-  vitest,
 } from "@muspellheim/scripts/eslint";
 
-export default defineConfig([globalIgnores(["**/ignored.ts"]), base(), vitest]);
+export default defineConfig([globalIgnores(["**/ignored.ts"]), base()]);
 `,
     );
+    writeRootStylelintConfig();
 
     const result = await runInProject(["lint"]);
 
@@ -97,21 +112,63 @@ import { base } from "@muspellheim/scripts/stylelint";
 export default { ...base, rules: { "color-hex-length": null } };
 `,
     );
+    writeRootEslintConfig();
 
     const result = await runInProject(["lint"]);
 
     expect(result.status, result.output).toBe(0);
   });
+
+  it("ignores generated files with the recommended configurations of the root", async () => {
+    writeRootEslintConfig();
+    writeRootStylelintConfig();
+    writeGeneratedFiles(projectDir);
+
+    const result = await runInProject(["lint"]);
+
+    expect(result.status, result.output).toBe(0);
+  });
+
+  it("creates in a package only the configurations missing in the root", async () => {
+    writeRootEslintConfig();
+    writeRootStylelintConfig();
+
+    const result = await runInProject(["init"]);
+
+    expect(result.status, result.output).toBe(0);
+    expect(existsSync(path.join(projectDir, "eslint.config.js"))).toBe(false);
+    expect(existsSync(path.join(projectDir, "vitest.config.js"))).toBe(true);
+    expect(readPackageJson()).toEqual({
+      name: "fixture-basic",
+      private: true,
+      type: "module",
+      prettier: "@muspellheim/scripts/prettier/default",
+    });
+  });
+
+  it("creates no Vitest configuration in the root", async () => {
+    const result = await run(["init"], {
+      cwd: tempDir,
+      env: withoutVitestEnv(process.env),
+      stdio: "pipe",
+    });
+
+    expect(result.status, result.output).toBe(0);
+    expect(existsSync(path.join(tempDir, "eslint.config.js"))).toBe(true);
+    expect(existsSync(path.join(tempDir, "vitest.config.js"))).toBe(false);
+  });
 });
 
 describe("CLI installed isolated like Bun in a workspace", () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     projectDir = path.join(tempDir, "packages", "app");
     cpSync(FIXTURE_DIR, projectDir, { recursive: true });
     linkThisPackageFromStore(projectDir);
+    linkTools(projectDir);
+    await initProject();
   });
 
-  it("runs tests with the TypeScript configuration of this package", async () => {
+  it("runs tests with the configurations of this package", async () => {
     const result = await runInProject(["test"]);
 
     expect(result.status, result.output).toBe(0);
@@ -120,8 +177,12 @@ describe("CLI installed isolated like Bun in a workspace", () => {
 });
 
 describe("CLI", () => {
-  beforeEach(() => {
-    projectDir = createProject(tempDir);
+  beforeEach(async () => {
+    projectDir = tempDir;
+    cpSync(FIXTURE_DIR, projectDir, { recursive: true });
+    linkThisPackage(projectDir);
+    linkTools(projectDir);
+    await initProject();
   });
 
   it("reports an invalid configuration with the tool", async () => {
@@ -136,8 +197,90 @@ describe("CLI", () => {
     expect(result.output).toContain("Invalid configuration");
   });
 
+  it("fails if a tool is not installed", async () => {
+    rmSync(path.join(projectDir, "node_modules", "vitest"));
+
+    const result = await runInProject(["test"]);
+
+    expect(result.status).toBe(1);
+    expect(result.output).toContain(
+      'Vitest is not installed. Run "muspellheim init" to list the missing tools.',
+    );
+  });
+
+  describe("init", () => {
+    it("creates the configurations of a project", async () => {
+      // The configurations of the project were created by init.
+      expect(readPackageJson()).toEqual({
+        name: "fixture-basic",
+        private: true,
+        type: "module",
+        prettier: "@muspellheim/scripts/prettier/default",
+      });
+      expect(readProjectFile("eslint.config.js")).toContain(
+        "export default recommended({ root: import.meta.dirname });",
+      );
+      expect(readProjectFile("stylelint.config.js")).toContain(
+        'export { default } from "@muspellheim/scripts/stylelint/default";',
+      );
+      expect(readProjectFile("vitest.config.js")).toContain(
+        'export { default } from "@muspellheim/scripts/vitest/default";',
+      );
+    });
+
+    it("keeps existing configurations", async () => {
+      const eslintConfig = "// Own configuration\n";
+      writeFileSync(path.join(projectDir, "eslint.config.js"), eslintConfig);
+      updatePackageJson((json) => (json["prettier"] = { semi: false }));
+
+      const result = await runInProject(["init"]);
+
+      expect(result.status, result.output).toBe(0);
+      expect(readProjectFile("eslint.config.js")).toBe(eslintConfig);
+      expect(readPackageJson()["prettier"]).toEqual({ semi: false });
+    });
+
+    it("lists the missing tools with the package manager", async () => {
+      rmSync(path.join(projectDir, "node_modules"), { recursive: true });
+      linkThisPackage(projectDir);
+      linkTools(projectDir, ["prettier", "typescript"]);
+
+      const result = await runInProject(["init"], {
+        npm_config_user_agent: "pnpm/10.0.0 npm/? node/v24.0.0",
+      });
+
+      expect(result.status, result.output).toBe(0);
+      expect(result.output).toContain(
+        `pnpm add --save-dev ${["@vitest/coverage-v8", "eslint", "stylelint", "vitest"].map((name) => `${name}@${PEER_DEPENDENCIES[name]}`).join(" ")}`,
+      );
+    });
+
+    it("lists no tools if the project has all", async () => {
+      const result = await runInProject(["init"]);
+
+      expect(result.status, result.output).toBe(0);
+      expect(result.output).not.toContain("missing tools");
+    });
+
+    it("fails without package.json", async () => {
+      rmSync(path.join(projectDir, "package.json"));
+
+      const result = await runInProject(["init"]);
+
+      expect(result.status).toBe(1);
+      expect(result.output).toContain("No package.json found");
+    });
+
+    it("rejects unknown options", async () => {
+      const result = await runInProject(["init", "--unknown"]);
+
+      expect(result.status).toBe(1);
+      expect(result.output).toContain("Unknown options for init: --unknown");
+    });
+  });
+
   describe("format", () => {
-    it("passes for a formatted project without own configuration", async () => {
+    it("passes for a formatted project", async () => {
       const result = await runInProject(["format"]);
 
       expect(result.status, result.output).toBe(0);
@@ -156,7 +299,7 @@ describe("CLI", () => {
       expect(result.output).toContain("src/ugly.ts");
     });
 
-    it("fixes the formatting with the default configuration", async () => {
+    it("fixes the formatting with the recommended configuration", async () => {
       const file = path.join(projectDir, "README.md");
       writeFileSync(
         file,
@@ -166,17 +309,14 @@ describe("CLI", () => {
       const result = await runInProject(["format", "--fix"]);
 
       expect(result.status, result.output).toBe(0);
-      // The default configuration wraps prose.
+      // The recommended configuration wraps prose.
       expect(readFileSync(file, "utf8")).toBe(
         "# Fixture\n\nA paragraph with a manual line break.\n",
       );
     });
 
-    it("uses an own configuration", async () => {
-      writeFileSync(
-        path.join(projectDir, ".prettierrc"),
-        JSON.stringify({ semi: false }),
-      );
+    it("uses a configuration in package.json", async () => {
+      updatePackageJson((json) => (json["prettier"] = { semi: false }));
 
       const result = await runInProject(["format"]);
 
@@ -184,7 +324,8 @@ describe("CLI", () => {
       expect(result.output).toContain("src/greeting.ts");
     });
 
-    it("uses an own configuration importing from this package", async () => {
+    it("uses a configuration file importing from this package", async () => {
+      updatePackageJson((json) => delete json["prettier"]);
       writeFileSync(
         path.join(projectDir, "prettier.config.js"),
         `// Copyright (c) 2026 Falko Schumann. MIT license.
@@ -201,6 +342,17 @@ export default { ...base, semi: false };
       expect(result.output).toContain("src/greeting.ts");
     });
 
+    it("fails without a configuration", async () => {
+      updatePackageJson((json) => delete json["prettier"]);
+
+      const result = await runInProject(["format"]);
+
+      expect(result.status).toBe(1);
+      expect(result.output).toContain(
+        'No configuration of Prettier found. Run "muspellheim init" to create it.',
+      );
+    });
+
     it("rejects unknown options", async () => {
       const result = await runInProject(["format", "--unknown"]);
 
@@ -210,7 +362,7 @@ export default { ...base, semi: false };
   });
 
   describe("lint", () => {
-    it("passes for a project without own configuration", async () => {
+    it("passes for a project with the recommended configurations", async () => {
       const result = await runInProject(["lint"]);
 
       expect(result.status, result.output).toBe(0);
@@ -288,17 +440,60 @@ export default { ...base, semi: false };
       expect(result.output).toContain("Unknown options for lint: --unknown");
     });
 
-    it("uses an own ESLint configuration importing from this package", async () => {
+    it("fails without a configuration of ESLint", async () => {
+      rmSync(path.join(projectDir, "eslint.config.js"));
+
+      const result = await runInProject(["lint"]);
+
+      expect(result.status).toBe(1);
+      expect(result.output).toContain(
+        'No configuration of ESLint found. Run "muspellheim init" to create it.',
+      );
+    });
+
+    it("fails without a configuration of Stylelint", async () => {
+      rmSync(path.join(projectDir, "stylelint.config.js"));
+
+      const result = await runInProject(["lint"]);
+
+      expect(result.status).toBe(1);
+      expect(result.output).toContain(
+        'No configuration of Stylelint found. Run "muspellheim init" to create it.',
+      );
+    });
+
+    it("ignores generated files with the recommended configurations", async () => {
+      writeGeneratedFiles(projectDir);
+
+      const result = await runInProject(["lint"]);
+
+      expect(result.status, result.output).toBe(0);
+    });
+
+    it("skips Stylelint if it is not installed", async () => {
+      rmSync(path.join(projectDir, "node_modules", "stylelint"));
+      writeFileSync(
+        path.join(projectDir, "src", "bad.css"),
+        ".bad { color: #FFFFFF; }\n",
+      );
+
+      const result = await runInProject(["lint"]);
+
+      expect(result.status, result.output).toBe(0);
+      expect(result.output).toContain("Skip Stylelint, it is not installed.");
+    });
+
+    it("requires the file header of the recommended configuration", async () => {
       writeFileSync(
         path.join(projectDir, "eslint.config.js"),
         `// Copyright (c) 2026 Falko Schumann. MIT license.
 
-import { base, defineConfig, vitest } from "@muspellheim/scripts/eslint";
+import { recommended } from "@muspellheim/scripts/eslint";
 
-export default defineConfig([
-  base({ fileHeader: "Custom header" }),
-  vitest,
-]);
+export default recommended({
+  root: import.meta.dirname,
+  fileHeader: "Custom header",
+});
 `,
       );
 
@@ -313,9 +508,9 @@ export default defineConfig([
         path.join(projectDir, "eslint.config.js"),
         `// Copyright (c) 2026 Falko Schumann. MIT license.
 
-import { base, defineConfig, react, vitest } from "@muspellheim/scripts/eslint";
+import { base, defineConfig, react } from "@muspellheim/scripts/eslint";
 
-export default defineConfig([base(), react, vitest]);
+export default defineConfig([base(), react]);
 `,
       );
       writeFileSync(
@@ -337,7 +532,7 @@ export function Counter({ visible }: { visible: boolean }) {
       expect(result.output).toContain("react-hooks/rules-of-hooks");
     });
 
-    it("declares the globals of Node.js in scripts with the default configuration", async () => {
+    it("declares the globals of Node.js in scripts with the recommended configuration", async () => {
       writeScript("node.js", "export const cwd = process.cwd();");
 
       const result = await runInProject(["lint"]);
@@ -345,7 +540,7 @@ export function Counter({ visible }: { visible: boolean }) {
       expect(result.status, result.output).toBe(0);
     });
 
-    it("does not declare the globals of browsers in scripts with the default configuration", async () => {
+    it("does not declare the globals of browsers in scripts with the recommended configuration", async () => {
       writeScript("web.js", "export const title = document.title;");
 
       const result = await runInProject(["lint"]);
@@ -360,9 +555,9 @@ export function Counter({ visible }: { visible: boolean }) {
         path.join(projectDir, "eslint.config.js"),
         `// Copyright (c) 2026 Falko Schumann. MIT license.
 
-import { base, defineConfig, vitest, web } from "@muspellheim/scripts/eslint";
+import { base, defineConfig, web } from "@muspellheim/scripts/eslint";
 
-export default defineConfig([base(), web, vitest]);
+export default defineConfig([base(), web]);
 `,
       );
 
@@ -371,7 +566,7 @@ export default defineConfig([base(), web, vitest]);
       expect(result.status, result.output).toBe(0);
     });
 
-    it("checks the dependency rules of Sheriff with a configuration importing from this package", async () => {
+    it("checks the dependency rules of Sheriff with the recommended configuration", async () => {
       writeSheriffConfig();
       writeLayerViolation();
 
@@ -414,15 +609,8 @@ console.info(greet("Alice"));
         path.join(projectDir, "src", "bad.css"),
         ".bad { color: #FFFFFF; }\n",
       );
-      writeFileSync(
-        path.join(projectDir, "package.json"),
-        JSON.stringify({
-          name: "fixture-basic",
-          private: true,
-          type: "module",
-          stylelint: { rules: {} },
-        }),
-      );
+      rmSync(path.join(projectDir, "stylelint.config.js"));
+      updatePackageJson((json) => (json["stylelint"] = { rules: {} }));
 
       const result = await runInProject(["lint"]);
 
@@ -448,7 +636,7 @@ export { base as default } from "@muspellheim/scripts/stylelint";
   });
 
   describe("test", () => {
-    it("runs tests using globals and vi.mock() without importing vitest", async () => {
+    it("runs tests with vi.mock() hoisted above the imports", async () => {
       const result = await runInProject(["test"]);
 
       expect(result.status, result.output).toBe(0);
@@ -469,6 +657,17 @@ export { base as default } from "@muspellheim/scripts/stylelint";
 
       expect(result.status).not.toBe(0);
       expect(result.output).toContain("1 failed");
+    });
+
+    it("fails without a configuration", async () => {
+      rmSync(path.join(projectDir, "vitest.config.js"));
+
+      const result = await runInProject(["test"]);
+
+      expect(result.status).toBe(1);
+      expect(result.output).toContain(
+        'No configuration of Vitest found. Run "muspellheim init" to create it.',
+      );
     });
 
     it("uses an own configuration importing from this package", async () => {
@@ -534,6 +733,8 @@ export function untested(a: number, b: number): number {
         path.join(projectDir, "src", "untested.test.ts"),
         `// Copyright (c) 2026 Falko Schumann. MIT license.
 
+import { expect, it } from "vitest";
+
 import { untested } from "./untested.ts";
 
 it("loads the module", () => {
@@ -548,7 +749,7 @@ it("loads the module", () => {
       expect(result.output).toContain("does not meet global threshold");
     });
 
-    it("runs tests without a DOM by default", async () => {
+    it("runs tests without a DOM with the recommended configuration", async () => {
       writeDomTest();
 
       const result = await runInProject(["test"]);
@@ -559,6 +760,7 @@ it("loads the module", () => {
 
     it("uses a configuration given as option", async () => {
       writeFailingTest();
+      rmSync(path.join(projectDir, "vitest.config.js"));
       writeFileSync(
         path.join(projectDir, "vitest.custom.js"),
         `// Copyright (c) 2026 Falko Schumann. MIT license.
@@ -617,7 +819,7 @@ export default mergeConfig(
       expect(result.output).toContain("Cannot find name 'process'");
     });
 
-    it("passes with globals of Node.js and Vitest", async () => {
+    it("passes with tests importing Vitest", async () => {
       const result = await runInProject(["check-types"]);
 
       expect(result.status, result.output).toBe(0);
@@ -662,24 +864,34 @@ export const answer: number = "42";
 });
 
 /**
- * Copies the fixture to a directory. The project only depends on this
- * package, like a project installed with a strict package manager.
- *
- * @param {string} dir
+ * Creates the configurations of the project with `init`.
  */
-function createProject(dir) {
-  cpSync(FIXTURE_DIR, dir, { recursive: true });
-  linkThisPackage(dir);
-  return dir;
+async function initProject() {
+  const result = await runInProject(["init"]);
+  expect(result.status, result.output).toBe(0);
 }
 
 /**
  * @param {string} dir
  */
 function linkThisPackage(dir) {
-  const scopeDir = path.join(dir, "node_modules", "@muspellheim");
-  mkdirSync(scopeDir, { recursive: true });
-  symlinkSync(PACKAGE_DIR, path.join(scopeDir, "scripts"), "dir");
+  linkPackage(
+    path.join(dir, "node_modules"),
+    "@muspellheim/scripts",
+    PACKAGE_DIR,
+  );
+}
+
+/**
+ * Links the tools like a project depending on them.
+ *
+ * @param {string} dir
+ * @param {string[]} [tools]
+ */
+function linkTools(dir, tools = TOOLS) {
+  for (const name of tools) {
+    linkPackage(path.join(dir, "node_modules"), name, resolvePackageDir(name));
+  }
 }
 
 /**
@@ -688,30 +900,123 @@ function linkThisPackage(dir) {
  * its siblings in the store, not in the `node_modules` of the project. Vite
  * resolves configurations from the path of the link, not from the store.
  *
- * Only the files for the TypeScript configurations are copied, the tools still
- * run from this package.
- *
  * @param {string} dir
  */
 function linkThisPackageFromStore(dir) {
-  const storeScopeDir = path.join(
+  const storeModulesDir = path.join(
     tempDir,
     "node_modules",
     ".bun",
     "@muspellheim+scripts",
     "node_modules",
-    "@muspellheim",
   );
-  const storePackageDir = path.join(storeScopeDir, "scripts");
+  const storePackageDir = path.join(storeModulesDir, "@muspellheim", "scripts");
   mkdirSync(storePackageDir, { recursive: true });
-  for (const file of ["package.json", "globals", "tsconfig"]) {
+  for (const file of ["package.json", "globals", "lib", "tsconfig"]) {
     cpSync(path.join(PACKAGE_DIR, file), path.join(storePackageDir, file), {
       recursive: true,
     });
   }
-  const scopeDir = path.join(dir, "node_modules", "@muspellheim");
-  mkdirSync(scopeDir, { recursive: true });
-  symlinkSync(storePackageDir, path.join(scopeDir, "scripts"), "dir");
+  const { dependencies } = JSON.parse(
+    readFileSync(path.join(PACKAGE_DIR, "package.json"), "utf8"),
+  );
+  // Bun links the peer dependencies to the versions of the project.
+  for (const name of [...Object.keys(dependencies), ...TOOLS]) {
+    linkPackage(storeModulesDir, name, resolvePackageDir(name));
+  }
+  linkPackage(
+    path.join(dir, "node_modules"),
+    "@muspellheim/scripts",
+    storePackageDir,
+  );
+}
+
+/**
+ * @param {string} nodeModulesDir
+ * @param {string} name
+ * @param {string} target
+ */
+function linkPackage(nodeModulesDir, name, target) {
+  const link = path.join(nodeModulesDir, name);
+  mkdirSync(path.dirname(link), { recursive: true });
+  symlinkSync(target, link, "dir");
+}
+
+/**
+ * Returns the directory of a dependency of this package.
+ *
+ * @param {string} name
+ */
+function resolvePackageDir(name) {
+  return realpathSync(path.join(PACKAGE_DIR, "node_modules", name));
+}
+
+/**
+ * @returns {Record<string, unknown>}
+ */
+function readPackageJson() {
+  return JSON.parse(readProjectFile("package.json"));
+}
+
+/**
+ * @param {(json: Record<string, unknown>) => void} update
+ */
+function updatePackageJson(update) {
+  const json = readPackageJson();
+  update(json);
+  writeFileSync(
+    path.join(projectDir, "package.json"),
+    `${JSON.stringify(json, null, 2)}\n`,
+  );
+}
+
+/**
+ * @param {string} file
+ */
+function readProjectFile(file) {
+  return readFileSync(path.join(projectDir, file), "utf8");
+}
+
+function writeRootEslintConfig() {
+  writeFileSync(
+    path.join(tempDir, "eslint.config.js"),
+    `// Copyright (c) 2026 Falko Schumann. MIT license.
+
+import { recommended } from "@muspellheim/scripts/eslint";
+
+export default recommended({ root: import.meta.dirname });
+`,
+  );
+}
+
+function writeRootStylelintConfig() {
+  writeFileSync(
+    path.join(tempDir, "stylelint.config.js"),
+    `// Copyright (c) 2026 Falko Schumann. MIT license.
+
+export { default } from "@muspellheim/scripts/stylelint/default";
+`,
+  );
+}
+
+/**
+ * Writes files with findings to directories of generated files like a
+ * coverage report.
+ *
+ * @param {string} dir
+ */
+function writeGeneratedFiles(dir) {
+  for (const generatedDir of ["build", "coverage", "dist"]) {
+    mkdirSync(path.join(dir, generatedDir));
+    writeFileSync(
+      path.join(dir, generatedDir, "bad.css"),
+      ".bad { color: #FFFFFF; }\n",
+    );
+    writeFileSync(
+      path.join(dir, generatedDir, "bad.js"),
+      "export const answer = 42;\n",
+    );
+  }
 }
 
 /**
@@ -819,6 +1124,8 @@ function writeDomTest() {
     path.join(projectDir, "src", "dom.test.ts"),
     `// Copyright (c) 2026 Falko Schumann. MIT license.
 
+import { expect, it } from "vitest";
+
 it("creates an element", () => {
   expect(document.createElement("div").tagName).toBe("DIV");
 });
@@ -831,6 +1138,8 @@ function writeFailingTest() {
     path.join(projectDir, "src", "failing.test.ts"),
     `// Copyright (c) 2026 Falko Schumann. MIT license.
 
+import { expect, it } from "vitest";
+
 it("fails", () => {
   expect(1).toBe(2);
 });
@@ -840,11 +1149,12 @@ it("fails", () => {
 
 /**
  * @param {string[]} args
+ * @param {NodeJS.ProcessEnv} [env] additional environment variables
  */
-function runInProject(args) {
+function runInProject(args, env = {}) {
   return run(args, {
     cwd: projectDir,
-    env: withoutVitestEnv(process.env),
+    env: { ...withoutVitestEnv(process.env), ...env },
     stdio: "pipe",
   });
 }

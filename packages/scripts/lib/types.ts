@@ -32,21 +32,38 @@ export interface Context {
 }
 
 /**
- * A tool is run with its command line interface in an own process. Its
- * configuration is found with its API, like the tool itself does.
+ * A tool of the project is run with its command line interface in an own
+ * process.
  */
 export interface Tool {
+  /** The name of the tool for messages. */
+  name: string;
+
   /** The package providing the tool. */
   packageName: string;
 
   /** The binary of the package. */
   binName: string;
 
-  /** Whether the project has an own configuration. */
-  hasConfig?(cwd: string, args: string[]): Promise<boolean>;
+  /** Whether a project can do without the tool. */
+  optional?: boolean;
 
-  /** The arguments to use the default configuration of this package. */
-  defaultConfigArgs?(cwd: string): string[];
+  /** Whether the project has a configuration. */
+  hasConfig?(cwd: string, args: string[]): boolean;
+}
+
+/** A configuration `init` creates. */
+export interface InitConfig {
+  tool: Tool;
+
+  /** Whether the root of a monorepo does not need the configuration. */
+  skipInWorkspaceRoot?: boolean;
+
+  /** A file with the configuration. */
+  file?: { name: string; content: string };
+
+  /** A key in `package.json` with the configuration. */
+  packageJson?: { key: string; value: unknown };
 }
 
 export interface Command {

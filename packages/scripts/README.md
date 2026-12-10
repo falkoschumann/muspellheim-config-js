@@ -3,15 +3,30 @@
 [![Build](https://github.com/falkoschumann/muspellheim-config-js/actions/workflows/build.yml/badge.svg)](https://github.com/falkoschumann/muspellheim-config-js/actions/workflows/build.yml)
 [![NPM Version](https://img.shields.io/npm/v/%40muspellheim%2Fscripts)](https://www.npmjs.com/package/@muspellheim/scripts)
 
-A common build system for my projects. It brings ESLint, Stylelint, Prettier,
-Vitest and TypeScript with the shared configurations, so a project only depends
-on this package.
+A common build system for my projects. It runs ESLint, Stylelint, Prettier,
+Vitest and TypeScript with the shared configurations.
+
+The project depends on the tools and references the configurations of this
+package in its own configuration files. So an IDE like VS Code finds the same
+tools and configurations as the command line.
 
 ## Installation
 
 ```bash
 npm install --save-dev @muspellheim/scripts
+npx muspellheim init
 ```
+
+`muspellheim init` creates the missing configurations and lists the missing
+tools with the command to install them, for example:
+
+```bash
+npm install --save-dev @vitest/coverage-v8@^5 eslint@^10 prettier@^3 stylelint@^18 typescript@^6 vitest@^5
+```
+
+The tools are peer dependencies of this package. Stylelint and
+`@vitest/coverage-v8` are optional: without Stylelint, `muspellheim lint` skips
+the styles.
 
 ## Usage
 
@@ -34,6 +49,8 @@ Add scripts to `package.json`:
 
 Commands:
 
+- `muspellheim init` creates the missing configurations of the project and lists
+  the missing tools. Existing configurations are not changed.
 - `muspellheim format [--fix]` checks the formatting of all files with Prettier
   or fixes it.
 - `muspellheim lint [--fix]` lints scripts with ESLint and `**/*.{css,scss}`
@@ -45,8 +62,49 @@ Commands:
 
 ### Configuration
 
-Without an own configuration file, the default configuration is used for ESLint,
-Stylelint, Prettier and Vitest. Create `tsconfig.json`:
+The tools use the configuration of the project. Without a configuration, a
+command fails and asks to run `muspellheim init`. It creates the recommended
+configurations:
+
+`eslint.config.js`:
+
+```javascript
+import { recommended } from "@muspellheim/scripts/eslint";
+
+export default recommended({ root: import.meta.dirname });
+```
+
+`vitest.config.js`:
+
+```javascript
+export { default } from "@muspellheim/scripts/vitest/default";
+```
+
+`stylelint.config.js`:
+
+```javascript
+export { default } from "@muspellheim/scripts/stylelint/default";
+```
+
+`package.json`:
+
+```json
+{
+  "prettier": "@muspellheim/scripts/prettier/default"
+}
+```
+
+Do not extend the configuration of Stylelint with `extends`: Stylelint resolves
+the ignored files like `coverage/` of an extended configuration from its
+package, not from the project.
+
+The recommended configuration of ESLint declares the globals of Node.js, because
+JavaScript files in a TypeScript project like the configurations of the tools
+usually run in Node.js. It checks the rules of [Sheriff](#sheriff) if the
+project contains `sheriff.config.ts`. The option `fileHeader` sets the required
+file header.
+
+Create `tsconfig.json`:
 
 ```json
 {
@@ -63,18 +121,16 @@ Provided TypeScript configurations:
 - `@muspellheim/scripts/tsconfig/electron-preload.json` with the types of
   Node.js and the DOM
 
-All configurations include the globals of Vitest. The project does not need to
-depend on `@types/node`, `@types/bun` or `vitest`.
-
-An own `types` replaces the types of the configuration. Without an own
-dependency on `@types/node`, `@types/bun` or `vitest`, add the globals of this
-package instead of `node`, `bun` or `vitest/globals`:
+The project does not need to depend on `@types/node` or `@types/bun`. An own
+`types` replaces the types of the configuration. Without an own dependency on
+`@types/node` or `@types/bun`, add the globals of this package instead of `node`
+or `bun`:
 
 ```json
 {
-  "extends": "@muspellheim/scripts/tsconfig/web.json",
+  "extends": "@muspellheim/scripts/tsconfig/electron-preload.json",
   "compilerOptions": {
-    "types": ["@muspellheim/scripts/globals/vitest", "vite/client"]
+    "types": ["@muspellheim/scripts/globals/node", "vite/client"]
   },
   "include": ["src"]
 }
@@ -84,34 +140,23 @@ Globals provided by this package:
 
 - `@muspellheim/scripts/globals/node` with the types of Node.js
 - `@muspellheim/scripts/globals/bun` with the types of Bun
-- `@muspellheim/scripts/globals/vitest` with the globals of Vitest
 
-To customize a configuration, import it from this package and not from the tools
-or the configuration packages, so the project does not need to depend on them.
+To customize a configuration, import it from this package and not from the
+configuration packages, so the project does not need to depend on them.
 
 `eslint.config.js`:
 
 ```javascript
-import {
-  base,
-  defineConfig,
-  react,
-  vitest,
-  web,
-} from "@muspellheim/scripts/eslint";
+import { base, defineConfig, react, web } from "@muspellheim/scripts/eslint";
 
 export default defineConfig([
   base({ tsconfigRootDir: import.meta.dirname }),
   web,
   react,
-  vitest,
 ]);
 ```
 
-The default configuration of ESLint declares the globals of Node.js, because
-JavaScript files in a TypeScript project like the configurations of the tools
-usually run in Node.js. An own configuration declares the globals with `node`,
-`web` or both.
+An own configuration of ESLint declares the globals with `node`, `web` or both.
 
 `stylelint.config.js`:
 
@@ -176,7 +221,8 @@ package in the referenced configurations:
 }
 ```
 
-An own ESLint configuration adds the rules of Sheriff with `sheriff`:
+The recommended configuration of ESLint checks the rules of Sheriff. An own
+configuration adds them with `sheriff`:
 
 ```javascript
 import { base, defineConfig, sheriff } from "@muspellheim/scripts/eslint";
@@ -189,16 +235,18 @@ export default defineConfig([
 
 ### Monorepo
 
-In a monorepo, each package depends on this package and adds the scripts to its
-`package.json`. The root also depends on this package if it contains
-configurations importing from it:
+In a monorepo, each package depends on this package and the tools it uses, and
+adds the scripts to its `package.json`. The root also depends on this package
+and the tools if it contains configurations importing from it or runs scripts
+itself:
 
 ```json
 {
   "private": true,
   "workspaces": ["packages/*"],
   "devDependencies": {
-    "@muspellheim/scripts": "^0.5.0"
+    "@muspellheim/scripts": "^0.7.0",
+    "prettier": "^3"
   }
 }
 ```
@@ -227,8 +275,8 @@ apply in each package, for example `build/`, `coverage/` and `dist/`.
 Vitest and TypeScript only use the configuration in the directory of the
 package:
 
-- Vitest uses the `vitest.config.js` of the package or the default
-  configuration. A configuration in the root is not used.
+- Vitest uses the `vitest.config.js` of the package. A configuration in the root
+  is not used.
 - TypeScript needs a `tsconfig.json` in each package. To share it, create
   `tsconfig.base.json` in the root:
 
@@ -246,6 +294,10 @@ package:
     "include": ["src", "test"]
   }
   ```
+
+Run `muspellheim init` in the root first and then in each package. In a package,
+it only creates the configurations not found in the root. In the root, it
+creates no configuration of Vitest.
 
 If the root contains own scripts and each package has its own configuration,
 ignore the packages in the configuration of the root, so they are not linted
@@ -268,10 +320,11 @@ export default defineConfig([
 
 ### Tests
 
-The configurations of Vitest enable the globals. Tests use `describe`, `it`,
-`expect` and `vi` without importing `vitest`:
+Tests import the API of Vitest, as Vitest recommends:
 
 ```typescript
+import { describe, expect, it, vi } from "vitest";
+
 import { greet } from "./greeting.ts";
 
 const now = vi.hoisted(() => vi.fn<() => Date>());
@@ -288,4 +341,16 @@ describe("Greeting", () => {
 
 Do not re-export the API of Vitest from another module. Vitest only hoists
 `vi.mock()` and `vi.hoisted()` above the imports if `vi` is imported from
-`vitest` or is a global.
+`vitest`.
+
+## IDE
+
+The extensions for ESLint, Stylelint, Prettier and Vitest of VS Code find the
+tools and their configurations in the project. To use the version of TypeScript
+of the project, add `.vscode/settings.json`:
+
+```json
+{
+  "typescript.tsdk": "node_modules/typescript/lib"
+}
+```

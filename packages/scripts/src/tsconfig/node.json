@@ -3,9 +3,6 @@
   "display": "Node",
   "extends": "@muspellheim/typescript-config/tsconfig.node.json",
   "compilerOptions": {
-    "types": [
-      "@muspellheim/scripts/globals/node",
-      "@muspellheim/scripts/globals/vitest"
-    ]
+    "types": ["@muspellheim/scripts/globals/node"]
   }
 }

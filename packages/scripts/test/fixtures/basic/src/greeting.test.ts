@@ -1,9 +1,10 @@
 // Copyright (c) 2026 Falko Schumann. MIT license.
 
+import { describe, expect, it, vi } from "vitest";
+
 import { greet } from "./greeting.ts";
 
-// Uses the globals of Vitest without importing them. vi.hoisted() and
-// vi.mock() are hoisted above the import of greeting.ts.
+// vi.hoisted() and vi.mock() are hoisted above the import of greeting.ts.
 const now = vi.hoisted(() => vi.fn<() => Date>());
 vi.mock("./clock.ts", () => ({ now }));
 
