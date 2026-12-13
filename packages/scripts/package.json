@@ -98,7 +98,7 @@
     "@muspellheim/vitest-config": "0.7.0",
     "@sheriff-arch/sheriff-core": "0.21.1",
     "@types/bun": "1.4.5",
-    "@types/node": "26.6.11"
+    "@types/node": "26.6.12"
   },
   "peerDependencies": {
     "@vitest/coverage-v8": "^5",

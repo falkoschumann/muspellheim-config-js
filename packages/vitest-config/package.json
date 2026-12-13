@@ -33,12 +33,12 @@
     "@vitest/coverage-v8": "^5"
   },
   "dependencies": {
-    "jsdom": "31.0.1"
+    "jsdom": "31.1.0"
   },
   "devDependencies": {
     "@muspellheim/eslint-config": "*",
     "@muspellheim/typescript-config": "*",
-    "@types/node": "26.6.11",
+    "@types/node": "26.6.12",
     "eslint": "10.16.0",
     "typescript": "6.0.3",
     "vitest": "5.1.2"
