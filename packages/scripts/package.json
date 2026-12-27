@@ -97,7 +97,7 @@
     "@muspellheim/stylelint-config": "0.7.0",
     "@muspellheim/vitest-config": "0.7.0",
     "@sheriff-arch/sheriff-core": "0.21.1",
-    "@types/bun": "1.4.5",
+    "@types/bun": "1.5.0",
     "@types/node": "26.6.12"
   },
   "peerDependencies": {
@@ -120,8 +120,8 @@
     "@muspellheim/typescript-config": "*",
     "@vitest/coverage-v8": "5.1.2",
     "eslint": "10.17.0",
-    "prettier": "3.10.2",
-    "stylelint": "18.2.0",
+    "prettier": "3.10.3",
+    "stylelint": "18.3.0",
     "typescript": "6.0.3",
     "vitest": "5.1.2"
   }
